@@ -1,0 +1,34 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    - cron: '0 8 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase PostgREST endpoint
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY secret."
+            exit 1
+          fi
+
+          BASE_URL="${VITE_SUPABASE_URL%/}"
+          HTTP_STATUS=$(curl -sS -o /tmp/keepalive.json -w "%{http_code}" \
+            -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $VITE_SUPABASE_ANON_KEY" \
+            -H "Prefer: count=exact" \
+            "${BASE_URL}/rest/v1/profiles?select=id&limit=1")
+
+          echo "Supabase keep-alive HTTP status: ${HTTP_STATUS}"
+          if [ "$HTTP_STATUS" != "200" ] && [ "$HTTP_STATUS" != "206" ]; then
+            echo "Keep-alive check failed with HTTP ${HTTP_STATUS}"
+            cat /tmp/keepalive.json || true
+            exit 1
+          fi
